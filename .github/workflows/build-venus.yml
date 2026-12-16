@@ -1,0 +1,61 @@
+name: Build Venus Kernel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential flex \
+            libssl-dev libelf-dev \
+            cpio rsync unzip zip \
+            gcc-aarch64-linux-gnu \
+            python3
+
+      - name: Download Clang
+        run: |
+          mkdir -p "${GITHUB_WORKSPACE}/../toolchains"
+          cd "${GITHUB_WORKSPACE}/../toolchains"
+          git clone --depth=1 \
+            https://github.com/ZyCromerZ/Clang.git \
+            -b 14.0.6 clang-r383902b1
+
+      - name: Build
+        env:
+          TOOLCHAIN_DIR: ${{ github.workspace }}/../toolchains/clang-r383902b1
+          JOBS: 2
+          KPM: 0
+          MGLRU: 0
+          EROFS_PCPU: 1
+          ROM_COMPAT: 1
+          MIMD_V2: 1
+        run: |
+          chmod +x build_venus.sh
+          ./build_venus.sh
+
+      - name: Package kernel files
+        run: |
+          mkdir -p package
+          cp out-venus-5.4.302/arch/arm64/boot/Image package/Image
+          cp out-venus-5.4.302/arch/arm64/boot/Image.gz package/Image.gz
+          cp out-venus-5.4.302/.config package/kernel.config
+          cp out-venus-5.4.302/System.map package/System.map
+          git diff HEAD^ HEAD > package/source-change.patch || true
+          sha256sum package/* > package/SHA256SUMS
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: venus-kernel-${{ github.sha }}
+          path: package/
