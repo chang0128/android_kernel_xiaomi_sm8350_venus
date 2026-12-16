@@ -1,0 +1,44 @@
+- name: Download Clang
+  shell: bash
+  run: |
+    set -euo pipefail
+
+    TOOLCHAIN_ROOT="${GITHUB_WORKSPACE}/../toolchains"
+    TOOLCHAIN_DIR="${TOOLCHAIN_ROOT}/clang-r383902b1"
+    ARCHIVE="${RUNNER_TEMP}/Clang-14.0.6.tar.gz"
+
+    mkdir -p "${TOOLCHAIN_ROOT}"
+
+    curl -L --fail --retry 5 \
+      -o "${ARCHIVE}" \
+      "https://github.com/ZyCromerZ/Clang/releases/download/14.0.6-20261022-release/Clang-14.0.6-20261022.tar.gz"
+
+    rm -rf "${TOOLCHAIN_DIR}"
+    mkdir -p "${TOOLCHAIN_DIR}"
+
+    tar -xzf "${ARCHIVE}" \
+      -C "${TOOLCHAIN_DIR}" \
+      --strip-components=1
+
+    test -x "${TOOLCHAIN_DIR}/bin/clang"
+    test -x "${TOOLCHAIN_DIR}/bin/ld.lld"
+
+- name: Check toolchain
+  env:
+    TOOLCHAIN_DIR: ${{ github.workspace }}/../toolchains/clang-r383902b1
+  run: |
+    "${TOOLCHAIN_DIR}/bin/clang" --version
+    "${TOOLCHAIN_DIR}/bin/ld.lld" --version
+
+- name: Build
+  env:
+    TOOLCHAIN_DIR: ${{ github.workspace }}/../toolchains/clang-r383902b1
+    JOBS: 2
+    KPM: 0
+    MGLRU: 0
+    EROFS_PCPU: 1
+    ROM_COMPAT: 1
+    MIMD_V2: 1
+  run: |
+    chmod +x build_venus.sh
+    ./build_venus.sh
