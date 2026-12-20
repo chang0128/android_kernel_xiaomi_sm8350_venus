@@ -159,4 +159,27 @@ jobs:
           set -euo pipefail
           strings -n 20 "$OUT"/arch/arm64/boot/Image | grep -m1 '^Linux version' || true
           GOT=$(strings -n 20 "$OUT"/arch/arm64/boot/Image | grep -m1 'mod_unload' | tr -s ' ' | sed 's/^ //;s/ $//')
-          echo "vermagic:
+          echo "vermagic: $GOT"
+          if [ "$GOT" != "$KVERMAGIC" ]; then
+            echo "::error::vermagic 与发布包不一致，模块将无法加载"
+            exit 1
+          fi
+          echo "编译器: ${CLANG_FLAVOR:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Package AnyKernel3
+        run: |
+          set -euo pipefail
+          kernel=$OUT/arch/arm64/boot/Image.gz
+          test -s "$kernel"
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git ak3
+          cp "$kernel" ak3/Image.gz
+          cp .github/ak3/anykernel.sh ak3/anykernel.sh
+          ( cd ak3 && rm -rf .git && zip -r9 "../venus-ak3-${GITHUB_SHA::8}.zip" . >/dev/null )
+          unzip -l "venus-ak3-${GITHUB_SHA::8}.zip" | head -12
+
+      - name: Upload AK3 zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: venus-ak3
+          path: venus-ak3-*.zip
+          if-no-files-found: error
