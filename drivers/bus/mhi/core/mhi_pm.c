@@ -1523,8 +1523,27 @@ int mhi_pm_fast_resume(struct mhi_controller *mhi_cntrl, bool notify_client)
 		if (mhi_cntrl->link_status(mhi_cntrl, mhi_cntrl->priv_data)) {
 			MHI_ERR("Unable to access EP Config space\n");
 			write_unlock_irq(&mhi_cntrl->pm_lock);
+
+			/*
+			 * PCIe 链路已断，EP config space 不可达。
+			 * 原逻辑直接返回 -EIO：pm_state 停在 M3_FAST，client
+			 * （cnss）收不到任何 MHI 事件，既不会重置 MHI 也不会
+			 * 重新下载 amss.bin，WiFi 永久卡在 recovering=1。
+			 * 这里按 RDDM 分支的方式切错误态并上报 FATAL_ERROR，
+			 * 让 client 走 power down -> PCIe 重训 -> power up。
+			 */
+			MHI_ERR("Link is down, force MHI error recovery\n");
+			mhi_control_error(mhi_cntrl);
+
+			if (notify_client)
+				mhi_cntrl->status_cb(mhi_cntrl,
+						     mhi_cntrl->priv_data,
+						     MHI_CB_FATAL_ERROR);
+
+			wake_up_all(&mhi_cntrl->state_event);
 			tasklet_enable(&mhi_cntrl->mhi_event->task);
-			return -EIO;
+
+			goto exit_pm_fast_resume;
 		}
 
 		if (mhi_get_exec_env(mhi_cntrl) == MHI_EE_RDDM &&
